@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attempt Report — Smart Blade Sleeve</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<main class="sb-main">
+
+  <!-- Breadcrumb -->
+  <div class="sb-breadcrumb">
+    <a href="/">Dashboard</a>
+    <span class="sep">/</span>
+    <span id="breadcrumb-label">Attempt</span>
+  </div>
+
+  <!-- Page header -->
+  <div class="sb-page-header">
+    <h2 id="h">Attempt Report</h2>
+  </div>
+
+  <!-- Loading / error state -->
+  <p id="load-err" class="err" style="display:none"></p>
+
+  <!-- Score Hero Card -->
+  <div class="sb-card mb-3" id="hero-card" style="display:none">
+    <div class="row g-3 align-items-center">
+      <div class="col-auto">
+        <div class="score-hero">
+          <div>
+            <div class="hero-num score-excellent" id="hero-total">—</div>
+            <div class="hero-label">Training Score</div>
+          </div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="row g-2">
+          <div class="col-12 col-sm-4">
+            <div class="stat-card">
+              <div class="stat-value score-excellent" id="s-force">—</div>
+              <div class="stat-label">Force Score</div>
+              <div class="stat-bar"><div class="stat-bar-fill fill-excellent" id="b-force" style="width:0%"></div></div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-4">
+            <div class="stat-card">
+              <div class="stat-value score-excellent" id="s-angle">—</div>
+              <div class="stat-label">Angle Score</div>
+              <div class="stat-bar"><div class="stat-bar-fill fill-excellent" id="b-angle" style="width:0%"></div></div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-4">
+            <div class="stat-card">
+              <div class="stat-value score-excellent" id="s-time">—</div>
+              <div class="stat-label">Time Score</div>
+              <div class="stat-bar"><div class="stat-bar-fill fill-excellent" id="b-time" style="width:0%"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clinical Technique & Levering Warning Banner -->
+  <div id="clinical-alert-container" style="display:none">
+    <!-- Populated dynamically based on levering and gum pressure -->
+  </div>
+
+  <!-- Clinical Coaching & Debriefing Card -->
+  <div class="coaching-card" id="coaching-card" style="display:none">
+    <div class="d-flex align-items-center justify-content-between mb-2">
+      <div class="sb-card-title mb-0" style="color:var(--sb-dark);font-size:.82rem">
+        🩺 Formative Clinical Debriefing & Recommendations
+      </div>
+      <span class="sb-badge" style="background:#e0f2fe;color:#0369a1;font-size:.7rem">NRP & Kenya Guidelines Aligned</span>
+    </div>
+    <div id="coaching-list">
+      <!-- Generated based on metrics -->
+    </div>
+  </div>
+
+  <!-- Attempt metadata -->
+  <div class="sb-card mb-3" id="meta-card" style="display:none">
+    <div class="sb-card-title">Attempt Objective Metrics</div>
+    <div id="meta-grid" class="row g-2 g-sm-3">
+      <!-- filled by JS -->
+    </div>
+  </div>
+
+  <!-- Outcome control -->
+  <div class="sb-card mb-3" id="outcome-card" style="display:none">
+    <div class="sb-card-title">Set Intubation Outcome</div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <div class="btn-group outcome-btn-group" role="group">
+        <button class="btn btn-success-o" onclick="setO('success')">✓ Success (Trachea Intubated)</button>
+        <button class="btn btn-fail-o"    onclick="setO('fail')">✗ Fail (Esophageal / Aborted)</button>
+        <button class="btn btn-nr-o"      onclick="setO('not recorded')">— Not recorded</button>
+      </div>
+      <span id="msg" class="err" style="font-size:.84rem"></span>
+    </div>
+  </div>
+
+  <!-- Force chart -->
+  <div class="sb-card mb-3" id="chart-card-force" style="display:none">
+    <div class="sb-card-title d-flex align-items-center justify-content-between flex-wrap gap-2">
+      <span>Force Over Time (N)</span>
+      <span style="font-size:.75rem;color:var(--sb-muted)">
+        <span style="color:#e0a100">■ Caution (Amber)</span> &nbsp;
+        <span style="color:#d1342b">■ Danger (Red)</span> &nbsp;
+        <span style="color:#1f6fd1">● Tip Sensor</span> &nbsp;
+        <span style="color:#8a3fb5">● Gum Sensor (Fulcrum)</span>
+      </span>
+    </div>
+    <div class="chart-wrapper">
+      <canvas id="c1" class="sb-chart" width="900" height="260"></canvas>
+    </div>
+  </div>
+
+  <!-- Angle chart -->
+  <div class="sb-card" id="chart-card-angle" style="display:none">
+    <div class="sb-card-title">Blade Angle (Deg) — Levering & Tilt Tracking</div>
+    <div class="chart-wrapper">
+      <canvas id="c2" class="sb-chart" width="900" height="200"></canvas>
+    </div>
+  </div>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-YvpcrYf0tY3lHB60NNkmXc4s9bIOgUxi8T/jzmMu6R6+EQCF9+Hzex7EHlMsF8P" crossorigin="anonymous"></script>
+<script src="/static/app.js"></script>
+<script>
+  nav();
+  const id = new URLSearchParams(location.search).get('id');
+
+  function setScoreCard(elId, barId, score) {
+    const cls = scoreClass(score);
+    el(elId).textContent = score + '%';
+    el(elId).className   = `stat-value score-${cls}`;
+    el(barId).style.width = score + '%';
+    el(barId).className  = `stat-bar-fill fill-${cls}`;
+  }
+
+  function metaItem(label, value) {
+    return `
+      <div class="col-6 col-sm-4 col-md-3">
+        <div style="font-size:.72rem;font-weight:600;color:var(--sb-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.2rem">${label}</div>
+        <div style="font-size:.92rem;font-weight:600">${value}</div>
+      </div>`;
+  }
+
+  function renderClinicalFeedback(a, t) {
+    const alerts = [];
+    const coaching = [];
+    const durSec = a.duration_ms / 1000;
+    const hasLever = a.lever_ms > 0;
+    const highGum = a.peak_gum_N >= t.amber_N;
+    const highTip = a.peak_tip_N >= t.red_N;
+
+    // 1. Levering & Gum Impact Check
+    if (hasLever || highGum) {
+      alerts.push(`
+        <div class="clinical-alert">
+          <div class="d-flex align-items-start gap-2">
+            <span style="font-size:1.3rem;line-height:1">⚠️</span>
+            <div>
+              <strong style="color:var(--sb-red)">Critical Technique Alert: Laryngoscope Levering Detected</strong>
+              <div style="font-size:.86rem;margin-top:.25rem;color:#742a2a">
+                The blade was levered against the upper gums/alveolar ridge for <strong>${a.lever_ms} ms</strong> 
+                with a peak gum pressure of <strong>${a.peak_gum_N.toFixed(2)} N</strong>.
+                In a newborn, pivoting on the alveolar ridge risks dental bud destruction, lip contusions, and epiglottic trauma.
+              </div>
+            </div>
+          </div>
+        </div>
+      `);
+      coaching.push(`
+        <div class="coaching-item">
+          <span class="coaching-icon">📐</span>
+          <div>
+            <strong>Fulcrum Correction:</strong> Practice lifting along the axis of the laryngoscope handle (at 45° toward the ceiling) rather than levering the wrist backwards against the infant's gums.
+          </div>
+        </div>
+      `);
+    } else {
+      alerts.push(`
+        <div class="clinical-alert safe">
+          <div class="d-flex align-items-start gap-2">
+            <span style="font-size:1.3rem;line-height:1">✅</span>
+            <div>
+              <strong style="color:var(--sb-success)">Proper Axial Lift (No Destructive Levering)</strong>
+              <div style="font-size:.86rem;margin-top:.25rem;color:#14532d">
+                Zero fulcrum pressure on the upper ridge. Force was appropriately directed to elevate the vallecula and expose the vocal cords.
+              </div>
+            </div>
+          </div>
+        </div>
+      `);
+      coaching.push(`
+        <div class="coaching-item">
+          <span class="coaching-icon">🌟</span>
+          <div>
+            <strong>Gentle Handling:</strong> Excellent protection of neonatal oral mucosa and upper gums throughout the attempt.
+          </div>
+        </div>
+      `);
+    }
+
+    // 2. Duration / Hypoxia window
+    if (durSec > t.time_partial_s) {
+      coaching.push(`
+        <div class="coaching-item">
+          <span class="coaching-icon">⏱️</span>
+          <div>
+            <strong>Prolonged Intubation Attempt (${durSec.toFixed(1)}s):</strong> Neonatal Resuscitation Program (NRP) guidance advises limiting attempts to <strong>30 seconds</strong> to avoid severe hypoxia and bradycardia. If vocal cords are not visualized within 25–30s, abort, re-oxygenate with bag-mask, and reattempt.
+          </div>
+        </div>
+      `);
+    } else if (durSec <= t.time_full_s) {
+      coaching.push(`
+        <div class="coaching-item">
+          <span class="coaching-icon">⚡</span>
+          <div>
+            <strong>Rapid Airway Securing (${durSec.toFixed(1)}s):</strong> Well within the recommended 25-second neonatal target, minimizing apnea time.
+          </div>
+        </div>
+      `);
+    } else {
+      coaching.push(`
+        <div class="coaching-item">
+          <span class="coaching-icon">⏱️</span>
+          <div>
+            <strong>Borderline Intubation Duration (${durSec.toFixed(1)}s):</strong> Within acceptable limits (<30s), but focus on faster blade insertion and landmark identification.
+          </div>
+        </div>
+      `);
+    }
+
+    // 3. Peak Force
+    if (a.time_over_red_ms > 0 || highTip) {
+      coaching.push(`
+        <div class="coaching-item">
+          <span class="coaching-icon">🛑</span>
+          <div>
+            <strong>Excessive Force Exerted:</strong> Force exceeded the red threshold for ${a.time_over_red_ms} ms (peak tip: ${a.peak_tip_N.toFixed(2)} N). Soft pharyngeal tissues in neonates are vulnerable to perforation under excessive upward pull.
+          </div>
+        </div>
+      `);
+    }
+
+    el('clinical-alert-container').innerHTML = alerts.join('');
+    el('clinical-alert-container').style.display = '';
+    el('coaching-list').innerHTML = coaching.join('');
+    el('coaching-card').style.display = '';
+  }
+
+  async function load() {
+    try {
+      const a = await api('/api/attempts/' + id);
+      const t = a.config.thresholds;
+
+      /* Breadcrumb + title */
+      el('breadcrumb-label').textContent = `Attempt #${a.id}`;
+      el('h').textContent = `Attempt #${a.id} — ${esc(a.learner_code)}`;
+
+      /* Hero scores */
+      const heroEl = el('hero-total');
+      heroEl.textContent = a.total_score + '%';
+      heroEl.className = `hero-num score-${scoreClass(a.total_score)}`;
+      setScoreCard('s-force', 'b-force', a.force_score);
+      setScoreCard('s-angle', 'b-angle', a.angle_score);
+      setScoreCard('s-time',  'b-time',  a.time_score);
+
+      /* Clinical Alert & Coaching */
+      renderClinicalFeedback(a, t);
+
+      /* Metadata grid */
+      const tubeBadgeHtml = a.tube_delivered 
+        ? '<span class="sb-badge badge-outcome-success">✓ Confirmed in Channel</span>' 
+        : '<span class="sb-badge badge-outcome-notrecorded">⚪ Not Detected</span>';
+
+      el('meta-grid').innerHTML =
+        metaItem('Mode',         modeBadge(a.mode)) +
+        metaItem('Outcome',      outcomeBadge(a.outcome)) +
+        metaItem('Tube Delivery', tubeBadgeHtml) +
+        metaItem('Duration',     (a.duration_ms / 1000).toFixed(1) + ' s') +
+        metaItem('Peak tip',     a.peak_tip_N.toFixed(2) + ' N') +
+        metaItem('Peak gum',     a.peak_gum_N.toFixed(2) + ' N') +
+        metaItem('Peak tube transit', (a.peak_tube_N ? a.peak_tube_N.toFixed(2) : '0.00') + ' N') +
+        metaItem('Peak angle',   a.peak_angle_deg.toFixed(1) + '°') +
+        metaItem('Lever time',   a.lever_ms + ' ms') +
+        metaItem('Over amber',   a.time_over_amber_ms + ' ms') +
+        metaItem('Over red',     a.time_over_red_ms + ' ms') +
+        metaItem('Config',       'v' + a.config_version);
+
+      /* Charts */
+      const s = a.samples, xs = s.map(r => r.t_ms);
+      chart(el('c1'), xs,
+        [{ label: 'tip lift', color: '#1f6fd1', data: s.map(r => r.tip_N) },
+         { label: 'gum fulcrum', color: '#8a3fb5', data: s.map(r => r.gum_N) },
+         { label: 'tube transit', color: '#10b981', data: s.map(r => r.tube_N || 0.0) }],
+        [{ y: t.amber_N, color: '#e0a100' }, { y: t.red_N, color: '#d1342b' }]);
+      chart(el('c2'), xs,
+        [{ label: 'angle', color: '#2e9e5b', data: s.map(r => r.angle_deg) }]);
+
+      /* Reveal all cards */
+      ['hero-card','meta-card','outcome-card','chart-card-force','chart-card-angle']
+        .forEach(c => el(c).style.display = '');
+
+    } catch (e) {
+      el('load-err').textContent = e.message;
+      el('load-err').style.display = '';
+    }
+  }
+
+  async function setO(o) {
+    try {
+      await api(`/api/attempts/${id}/outcome`, {
+        method: 'PATCH',
+        body: JSON.stringify({ outcome: o })
+      });
+      el('msg').textContent = '';
+      showToast('Outcome updated to "' + o + '"', 'success');
+      load();
+    } catch (e) {
+      el('msg').textContent = e.message;
+    }
+  }
+
+  load();
+</script>
+</body>
+</html>

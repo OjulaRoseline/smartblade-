@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard — Smart Blade Sleeve</title>
+  <!-- Bootstrap 5.3 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <!-- Custom premium styles -->
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/IMU 3D/diagram.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="imu-3d-wrapper">
+    <div class="imu-controls">
+      <input id="ipInput" type="text" placeholder="ESP32 IP (e.g. 192.168.1.45)" />
+      <button id="connectBtn" class="primary">Connect ESP32</button>
+      <button id="zeroBtn">Set Zero (Neutral)</button>
+      <button id="simBtn">Simulate 3D</button>
+    </div>
+
+    <div id="viewport3d" class="viewport-3d">
+      <div class="hud-overlay">
+        <div id="statusText" class="status">Disconnected</div>
+        <div class="angles">
+          <span>Pitch: <strong id="pitchVal">0.0°</strong></span>
+          <span>Roll: <strong id="rollVal">0.0°</strong></span>
+          <span>Yaw: <strong id="yawVal">0.0°</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<!-- Navbar injected by nav() -->
+
+<main class="sb-main">
+
+  <!-- Project Context & Institutional Subtitle -->
+  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 px-1">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <span class="sb-badge" style="background:rgba(31,111,209,0.12);color:#1d4ed8;font-size:.74rem">
+        🇰🇪 Neonatal Design Challenge: Making Every Breath Count
+      </span>
+      <span class="sb-badge" style="background:rgba(15,23,42,0.06);color:var(--sb-muted);font-size:.74rem">
+        CIME (Aga Khan Univ) &bull; CDIE (Kenyatta Univ)
+      </span>
+    </div>
+    <div id="refresh-status" class="sb-badge" style="background:rgba(255,255,255,0.85);color:#475569;font-size:.74rem;border:1px solid var(--sb-border)">
+      <span id="refresh-dot" class="live-dot" style="width:6px;height:6px;background:#2e9e5b;animation:pulse-dot 2s ease infinite"></span>
+      Telemetry Live
+    </div>
+  </div>
+
+  <!-- Page header -->
+  <div class="sb-page-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+      <h2>Instructor Telemetry Dashboard</h2>
+      <p class="muted mb-0" style="font-size:.88rem">
+        Objective blade force, fulcrum levering, and procedure duration tracking for trainee cohorts
+      </p>
+    </div>
+  </div>
+
+  <!-- Filter card -->
+  <div class="sb-card mb-3">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-sm-5 col-md-4">
+        <label class="sb-label" for="learner">Trainee Reg Number</label>
+        <input id="learner" type="text" class="form-control form-control-sm"
+               placeholder="e.g. EN201-0452/2024" autocomplete="off">
+      </div>
+      <div class="col-12 col-sm-4 col-md-3">
+        <label class="sb-label" for="mode">Mode</label>
+        <select id="mode" class="form-select form-select-sm">
+          <option value="">All modes</option>
+          <option value="feedback">Feedback</option>
+          <option value="assessment">Assessment</option>
+        </select>
+      </div>
+      <div class="col-12 col-sm-3 col-md-2">
+        <button class="btn-sb-primary w-100" onclick="load()">Filter</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Attempts table -->
+  <div class="table-responsive">
+    <table class="sb-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Trainee Reg No</th>
+          <th>Mode</th>
+          <th class="hide-mobile">Received</th>
+          <th>Peak tip N</th>
+          <th class="hide-mobile">Peak gum N</th>
+          <th>Time (s)</th>
+          <th>Outcome</th>
+          <th>Total %</th>
+        </tr>
+      </thead>
+      <tbody id="tb"></tbody>
+    </table>
+  </div>
+
+  <!-- Empty state -->
+  <div id="empty-state" class="empty-state" style="display:none">
+    <div class="empty-icon">📋</div>
+    <p id="empty-msg">No attempts yet. They appear here when the device posts them.</p>
+  </div>
+
+  <!-- Error -->
+  <p id="err-msg" class="err mt-2" style="font-size:.85rem"></p>
+
+</main>
+
+<!-- Bootstrap 5 JS bundle -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-YvpcrYf0tY3lHB60NNkmXc4s9bIOgUxi8T/jzmMu6R6+EQCF9+Hzex7EHlMsF8P" crossorigin="anonymous"></script>
+<script src="/static/app.js"></script>
+<script>
+  nav();
+
+  async function load() {
+    const q = new URLSearchParams();
+    for (const i of ['learner', 'mode']) {
+      if (el(i).value.trim()) q.set(i, el(i).value.trim());
+    }
+    try {
+      const rows = await api('/api/attempts?' + q);
+      const tbody = el('tb');
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '';
+        el('empty-state').style.display = '';
+        el('empty-msg').textContent = 'No attempts yet. They appear here when the device posts them.';
+      } else {
+        el('empty-state').style.display = 'none';
+        tbody.innerHTML = rows.map(a => `
+          <tr>
+            <td><a href="/static/attempt.html?id=${a.id}">#${a.id}</a></td>
+            <td>
+              <a href="/static/learner.html?code=${encodeURIComponent(a.learner_code)}">${esc(a.learner_code)}</a>
+              ${a.full_name ? `<div style="font-size:.75rem;color:var(--sb-muted)">${esc(a.full_name)}</div>` : ''}
+            </td>
+            <td>${modeBadge(a.mode)}</td>
+            <td class="hide-mobile" style="color:var(--sb-muted);font-size:.82rem">${esc(a.start_time)}</td>
+            <td>${a.peak_tip_N.toFixed(2)}</td>
+            <td class="hide-mobile">${a.peak_gum_N.toFixed(2)}</td>
+            <td>${(a.duration_ms / 1000).toFixed(1)}</td>
+            <td>${outcomeBadge(a.outcome)}</td>
+            <td>${scorePill(a.total_score)}</td>
+          </tr>
+        `).join('');
+      }
+      el('err-msg').textContent = '';
+    } catch (e) {
+      el('err-msg').textContent = e.message;
+    }
+  }
+
+  /* Pre-fill filter with active trainee reg number on page load */
+  const savedReg = localStorage.getItem('smartblade_trainee_reg');
+  if (savedReg) {
+    el('learner').value = savedReg;
+  }
+
+  /* Sync filter box immediately when "Set Active Trainee" is clicked */
+  document.addEventListener('click', (e) => {
+    if (e.target && e.target.id === 'saveTraineeBtn') {
+      const regInput = document.getElementById('traineeRegInput');
+      if (regInput) {
+        el('learner').value = regInput.value.trim();
+        load();
+      }
+    }
+  });
+
+  /* Allow Enter key to trigger filter */
+  el('learner').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
+
+  load();
+  setInterval(() => load().catch(() => {}), 5000);
+</script>
+<script type="module" src="/static/IMU 3D/diagram.js"></script>
+</body>
+</html>

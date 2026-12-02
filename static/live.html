@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live View — Smart Blade Sleeve</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<main class="sb-main">
+
+  <!-- Page header -->
+  <div class="sb-page-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+      <h2 class="mb-0">Live Intubation Monitor</h2>
+      <p class="muted mb-0" style="font-size:.88rem">Feedback Mode Active — Real-time sensor telemetry & guideline guidance</p>
+    </div>
+    <div id="status-badge" class="live-status waiting">
+      <span class="live-dot"></span>
+      <span id="status-text">Waiting for device</span>
+    </div>
+  </div>
+
+  <!-- Live telemetry panels (visible when active) -->
+  <div id="panels" class="row g-3" style="display:none">
+
+    <!-- Left column: 30-Second Guideline Timer & Live Force Gauges -->
+    <div class="col-12 col-lg-8">
+      
+      <!-- 30-Second Guideline Timer Card -->
+      <div class="timer-container mb-3">
+        <div class="d-flex align-items-center justify-content-between mb-1">
+          <div class="timer-target">⏱️ Neonatal Intubation Guideline Timer</div>
+          <span id="timer-status-badge" class="sb-badge" style="background:#dcfce7;color:#15803d;font-size:.72rem">
+            Within Target (<25s)
+          </span>
+        </div>
+        <div class="timer-digits text-success" id="live-timer">00:00.0</div>
+        <div class="timer-bar">
+          <div class="timer-bar-fill bg-success" id="timer-bar-fill" style="width:0%"></div>
+        </div>
+        <div class="d-flex justify-content-between mt-1" style="font-size:.72rem;color:var(--sb-muted)">
+          <span>0s: Insertion</span>
+          <span style="color:#d97706;font-weight:600">25s: Partial Window</span>
+          <span style="color:#dc2626;font-weight:700">30s: NRP Cutoff (Hypoxia Risk)</span>
+        </div>
+      </div>
+
+      <!-- Live Force Gauges -->
+      <div class="sb-card">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <div class="sb-card-title mb-0">Blade Telemetry</div>
+          <span id="live-lever-warning" class="sb-badge" style="display:none;background:#fee2e2;color:#b91c1c;font-weight:700">
+            ⚠️ Levering on Gums
+          </span>
+        </div>
+
+        <!-- Tip force (Lifting force at epiglottis/vallecula) -->
+        <div class="gauge-wrap">
+          <div class="gauge-label">
+            <span>
+              <strong>Tip Force</strong> 
+              <span class="muted" style="font-size:.75rem;font-weight:400">(Vallecula / Epiglottic Lift)</span>
+            </span>
+            <span class="gauge-value" id="vt">0.00 N</span>
+          </div>
+          <div class="gauge-track">
+            <div class="gauge-fill ok" id="bt"></div>
+          </div>
+        </div>
+
+        <!-- Gum force (Fulcrum pressure on maxillary ridge) -->
+        <div class="gauge-wrap">
+          <div class="gauge-label">
+            <span>
+              <strong>Gum Force</strong> 
+              <span class="muted" style="font-size:.75rem;font-weight:400">(Upper Ridge / Fulcrum Danger)</span>
+            </span>
+            <span class="gauge-value" id="vg">0.00 N</span>
+          </div>
+          <div class="gauge-track">
+            <div class="gauge-fill ok" id="bg"></div>
+          </div>
+        </div>
+
+        <!-- Tube Transit (FSR 3 in blade channel) -->
+        <div class="gauge-wrap mt-3 pt-3" style="border-top:1px dashed var(--sb-border)">
+          <div class="gauge-label">
+            <span>
+              <strong>Tube Transit Channel</strong> 
+              <span class="muted" style="font-size:.75rem;font-weight:400">(FSR 3: Flange / Glottic Delivery)</span>
+            </span>
+            <div class="d-flex align-items-center gap-2">
+              <span id="tube-transit-badge" class="sb-badge" style="background:#f1f5f9;color:#64748b;font-size:.72rem">
+                ⚪ Awaiting Tube
+              </span>
+              <span class="gauge-value" id="vtube">0.00 N</span>
+            </div>
+          </div>
+          <div class="gauge-track">
+            <div class="gauge-fill ok" id="btube" style="width:0%"></div>
+          </div>
+        </div>
+
+        <!-- Legend -->
+        <div class="d-flex gap-3 flex-wrap mt-2 pt-2" style="font-size:.78rem;font-weight:600;border-top:1px dashed var(--sb-border)">
+          <span style="color:var(--sb-success)">● Safe Range (&lt; Amber)</span>
+          <span style="color:var(--sb-amber)">● Caution Range</span>
+          <span style="color:var(--sb-red)">● Critical Tissue Risk (&ge; Red)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right column: Blade Angle & Threshold Reference -->
+    <div class="col-12 col-lg-4">
+      
+      <!-- Blade Angle Card -->
+      <div class="sb-card mb-3">
+        <div class="sb-card-title">Blade Angle</div>
+        <div class="d-flex align-items-baseline gap-2 mb-2">
+          <span class="hero-num" id="va" style="font-size:3rem;font-weight:900;line-height:1">0.0</span>
+          <span class="muted" style="font-size:1.1rem;font-weight:600">deg</span>
+        </div>
+        <p class="muted mb-0" style="font-size:.78rem">
+          Monitored via MPU6050 IMU to detect backward wrist pivoting vs clean upward axial vector.
+        </p>
+      </div>
+
+      <!-- Protocol Reference Card -->
+      <div class="sb-card">
+        <div class="sb-card-title">Active Thresholds (v<span id="cfg-ver">1</span>)</div>
+        <div class="d-flex flex-column gap-2" style="font-size:.85rem">
+          <div class="d-flex justify-content-between align-items-center">
+            <span style="color:var(--sb-amber);font-weight:600">⚠ Amber Threshold</span>
+            <span id="thresh-amber" class="badge" style="background:#fef3c7;color:#92400e;font-size:.82rem">— N</span>
+          </div>
+          <div class="d-flex justify-content-between align-items-center">
+            <span style="color:var(--sb-red);font-weight:600">🛑 Red Threshold</span>
+            <span id="thresh-red" class="badge" style="background:#fee2e2;color:#991b1b;font-size:.82rem">— N</span>
+          </div>
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="muted">Target Duration</span>
+            <span class="fw-semibold">&le; 25.0 s</span>
+          </div>
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="muted">Max NRP Window</span>
+            <span class="fw-semibold text-danger">30.0 s</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Waiting state -->
+  <div id="waiting-state" class="empty-state">
+    <div class="empty-icon">📡</div>
+    <h5 style="color:var(--sb-dark);font-weight:700">Waiting for Device Telemetry</h5>
+    <p id="st">No live attempt active. Start an attempt on the ESP32 in <strong>Feedback Mode</strong> to stream live force, angle, and time telemetry.</p>
+  </div>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-YvpcrYf0tY3lHB60NNkmXc4s9bIOgUxi8T/jzmMu6R6+EQCF9+Hzex7EHlMsF8P" crossorigin="anonymous"></script>
+<script src="/static/app.js"></script>
+<script>
+  nav();
+
+  let attemptStartTime = null;
+  let timerInterval = null;
+
+  function setGauge(barEl, valEl, v, t) {
+    const pct = Math.min(100, Math.max(0, 100 * v / t.red_N));
+    barEl.style.width = pct + '%';
+    if (v >= t.red_N) {
+      barEl.className = 'gauge-fill red';
+    } else if (v >= t.amber_N) {
+      barEl.className = 'gauge-fill amber';
+    } else {
+      barEl.className = 'gauge-fill ok';
+    }
+    valEl.textContent = v.toFixed(2) + ' N';
+  }
+
+  function updateGuidelineTimer(elapsedSeconds) {
+    const min = Math.floor(elapsedSeconds / 60);
+    const sec = Math.floor(elapsedSeconds % 60);
+    const ms  = Math.floor((elapsedSeconds % 1) * 10);
+    
+    const formatted = `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}.${ms}`;
+    const timerDigits = el('live-timer');
+    const timerFill   = el('timer-bar-fill');
+    const badge       = el('timer-status-badge');
+
+    timerDigits.textContent = formatted;
+
+    // Guideline Progress: 30s is 100% of standard intubation window
+    const pct = Math.min(100, (elapsedSeconds / 30) * 100);
+    timerFill.style.width = pct + '%';
+
+    if (elapsedSeconds <= 25) {
+      timerDigits.className = 'timer-digits text-success';
+      timerFill.className   = 'timer-bar-fill bg-success';
+      badge.style.background = '#dcfce7';
+      badge.style.color      = '#15803d';
+      badge.textContent      = 'Within Target (<25s)';
+    } else if (elapsedSeconds <= 30) {
+      timerDigits.className = 'timer-digits text-warning';
+      timerFill.className   = 'timer-bar-fill bg-warning';
+      badge.style.background = '#fef3c7';
+      badge.style.color      = '#92400e';
+      badge.textContent      = 'Caution: Approaching 30s Cutoff';
+    } else {
+      timerDigits.className = 'timer-digits text-danger';
+      timerFill.className   = 'timer-bar-fill bg-danger';
+      badge.style.background = '#fee2e2';
+      badge.style.color      = '#b91c1c';
+      badge.textContent      = 'CRITICAL: Prolonged Attempt (>30s)';
+    }
+  }
+
+  function startTimer() {
+    if (!attemptStartTime) {
+      attemptStartTime = Date.now();
+    }
+    if (!timerInterval) {
+      timerInterval = setInterval(() => {
+        if (attemptStartTime) {
+          const elapsed = (Date.now() - attemptStartTime) / 1000;
+          updateGuidelineTimer(elapsed);
+        }
+      }, 100);
+    }
+  }
+
+  function stopTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+    attemptStartTime = null;
+  }
+
+  setInterval(async () => {
+    try {
+      const d = await api('/api/live');
+      const badge    = el('status-badge');
+      const panels   = el('panels');
+      const waiting  = el('waiting-state');
+
+      if (d.active) {
+        badge.className = 'live-status active';
+        el('status-text').textContent = 'LIVE';
+        panels.style.display  = '';
+        waiting.style.display = 'none';
+
+        startTimer();
+
+        const t = d.config.thresholds;
+        setGauge(el('bt'), el('vt'), d.tip_N, t);
+        setGauge(el('bg'), el('vg'), d.gum_N, t);
+        
+        // Tube Transit Gauge (FSR 3)
+        const tubeN = d.tube_N || 0.0;
+        setGauge(el('btube'), el('vtube'), tubeN, { amber_N: 1.0, red_N: 2.5 });
+        const tubeBadge = el('tube-transit-badge');
+        if (tubeN >= 0.25) {
+          tubeBadge.style.background = '#dcfce7';
+          tubeBadge.style.color = '#15803d';
+          tubeBadge.textContent = '🟢 Tube Advancing in Channel';
+        } else {
+          tubeBadge.style.background = '#f1f5f9';
+          tubeBadge.style.color = '#64748b';
+          tubeBadge.textContent = '⚪ Awaiting Tube';
+        }
+
+        el('va').textContent        = d.angle_deg.toFixed(1);
+        el('thresh-amber').textContent = t.amber_N.toFixed(1) + ' N';
+        el('thresh-red').textContent   = t.red_N.toFixed(1) + ' N';
+        el('cfg-ver').textContent      = d.config.version;
+
+        // Fulcrum levering indicator
+        const leverWarn = el('live-lever-warning');
+        if (d.gum_N >= t.amber_N) {
+          leverWarn.style.display = '';
+        } else {
+          leverWarn.style.display = 'none';
+        }
+
+      } else {
+        badge.className = 'live-status waiting';
+        el('status-text').textContent = 'Waiting';
+        panels.style.display  = 'none';
+        waiting.style.display = '';
+        el('st').textContent  = 'No live data — device is idle or in assessment mode (stealth evaluation).';
+        stopTimer();
+      }
+    } catch (_) { /* silent network blip */ }
+  }, 500);
+</script>
+</body>
+</html>

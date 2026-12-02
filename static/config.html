@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scoring Config — Smart Blade Sleeve</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<main class="sb-main">
+
+  <!-- Page header -->
+  <div class="sb-page-header">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <h2 class="mb-0">Scoring Config</h2>
+      <span id="v" class="sb-badge" style="background:#f1f5f9;color:#475569"></span>
+    </div>
+    <p class="muted mt-1 mb-0" style="font-size:.88rem">
+      Saving creates a new config version. Old attempts retain the version they were scored with.
+      Force limits are <strong>placeholders</strong> — agree values with a neonatologist or trainer.
+    </p>
+  </div>
+
+  <!-- Loading / error -->
+  <p id="load-err" class="err" style="display:none"></p>
+
+  <!-- Config form card -->
+  <div class="sb-card mb-3" id="form-card" style="display:none">
+
+    <div class="row g-4">
+
+      <!-- Thresholds -->
+      <div class="col-12 col-md-6">
+        <h5 style="font-size:.95rem;font-weight:700;margin-bottom:1rem">
+          🎯 Thresholds
+        </h5>
+        <div id="thresholds-fields"></div>
+      </div>
+
+      <!-- Weights -->
+      <div class="col-12 col-md-6"
+           style="border-top:1px solid var(--sb-border);padding-top:1.25rem"
+           id="weights-col">
+        <h5 style="font-size:.95rem;font-weight:700;margin-bottom:1rem">
+          ⚖️ Score Weights
+        </h5>
+        <div id="weights-fields"></div>
+        <p class="muted mt-2" style="font-size:.8rem">
+          Weights are proportional — they will be normalised automatically.
+        </p>
+      </div>
+
+    </div>
+
+    <hr style="border-color:var(--sb-border);margin:1.25rem 0">
+
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+      <button class="btn-sb-primary" onclick="save()">Save as new version</button>
+      <button class="btn-sb-outline" onclick="load()">Reset to current</button>
+      <span id="msg" class="err" style="font-size:.84rem"></span>
+    </div>
+
+  </div>
+
+  <!-- Version history -->
+  <div class="sb-card" id="hist-card" style="display:none">
+    <div class="sb-card-title">Version history</div>
+    <ul class="version-list" id="hist"></ul>
+  </div>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-YvpcrYf0tY3lHB60NNkmXc4s9bIOgUxi8T/jzmMu6R6+EQCF9+Hzex7EHlMsF8P" crossorigin="anonymous"></script>
+<script src="/static/app.js"></script>
+<script>
+  nav();
+  let cfg;
+
+  /* Human-readable hint text for config fields */
+  const HINTS = {
+    amber_N:            'Force level where "caution" begins (N)',
+    red_N:              'Force at or above this scores 0 for peak (N)',
+    force_peak_weight:  'Mix of peak score vs safe-time share (0–1)',
+    time_full_s:        'Full marks up to this duration (s)',
+    time_partial_s:     'Guidance limit — partial marks end here (s)',
+    time_partial_score: 'Score awarded at time_partial_s (%)',
+    time_zero_s:        'Zero score from this duration onward (s)',
+    fail_cap:           'Maximum total score for a failed attempt (%)',
+    force:              'Weight for the force component',
+    angle:              'Weight for the angle component',
+    time:               'Weight for the time component'
+  };
+
+  function buildField(group, key, value) {
+    const hint = HINTS[key] || '';
+    return `
+      <div class="mb-3">
+        <label class="sb-label" for="f-${group}-${key}">
+          ${key}
+          ${hint ? `<span class="label-hint">— ${hint}</span>` : ''}
+        </label>
+        <input id="f-${group}-${key}"
+               class="form-control form-control-sm"
+               data-g="${group}" data-k="${key}"
+               type="number" step="any" value="${value}"
+               style="max-width:160px">
+      </div>`;
+  }
+
+  async function load() {
+    try {
+      cfg = await api('/api/config');
+      el('v').textContent = 'Current: v' + cfg.version;
+
+      el('thresholds-fields').innerHTML =
+        Object.entries(cfg.thresholds).map(([k, v]) => buildField('thresholds', k, v)).join('');
+
+      el('weights-fields').innerHTML =
+        Object.entries(cfg.weights).map(([k, v]) => buildField('weights', k, v)).join('');
+
+      /* Version history */
+      const h = await api('/api/config?all=1');
+      el('hist').innerHTML = h.map((x, i) => `
+        <li class="version-item ${i === 0 ? 'current' : ''}">
+          <div class="version-dot"></div>
+          <div>
+            <div class="version-label">Version ${x.version}${i === 0 ? ' &nbsp;<span style="font-size:.7rem;background:#dbeafe;color:#1d4ed8;padding:.1em .5em;border-radius:99px">current</span>' : ''}</div>
+            <div class="version-date">${esc(x.created_at)}</div>
+          </div>
+        </li>`).join('');
+
+      /* Reveal */
+      el('form-card').style.display = '';
+      el('hist-card').style.display = '';
+      el('load-err').style.display  = 'none';
+      el('msg').textContent = '';
+      el('msg').className   = 'err';
+
+      /* On md+ screens, remove top-border on weights column (side-by-side layout) */
+      const wCol = el('weights-col');
+      if (window.innerWidth >= 768) wCol.style.borderTop = 'none';
+
+    } catch (e) {
+      el('load-err').textContent = e.message;
+      el('load-err').style.display = '';
+    }
+  }
+
+  async function save() {
+    const body = { thresholds: {}, weights: {} };
+    document.querySelectorAll('input[data-g]').forEach(i => {
+      body[i.dataset.g][i.dataset.k] = i.value;
+    });
+    try {
+      await api('/api/config', { method: 'POST', body: JSON.stringify(body) });
+      showToast('Config saved as new version ✓', 'success');
+      el('msg').textContent = '';
+      load();
+    } catch (e) {
+      el('msg').className   = 'err';
+      el('msg').textContent = e.message;
+      showToast(e.message, 'error');
+    }
+  }
+
+  load();
+</script>
+</body>
+</html>

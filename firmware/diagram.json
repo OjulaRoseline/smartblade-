@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "author": "SmartBlade IoT Team (Crystal MayMay)",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "esp:esp32-devkit-v1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-mpu6050", "id": "imu", "top": -120, "left": 140, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "tip_fsr", "top": 160, "left": -120, "attrs": { "label": "Tip Force (FSR)" } },
+    { "type": "wokwi-potentiometer", "id": "gum_fsr", "top": 260, "left": -120, "attrs": { "label": "Gum Force (FSR)" } },
+    { "type": "wokwi-led", "id": "led_green", "top": -120, "left": -60, "attrs": { "color": "green", "label": "Safe" } },
+    { "type": "wokwi-led", "id": "led_amber", "top": -120, "left": -20, "attrs": { "color": "gold", "label": "Caution" } },
+    { "type": "wokwi-led", "id": "led_red", "top": -120, "left": 20, "attrs": { "color": "red", "label": "Danger" } },
+    { "type": "wokwi-buzzer", "id": "buzzer", "top": -80, "left": 80, "attrs": { "label": "Tone" } },
+    { "type": "wokwi-pushbutton", "id": "btn_zero", "top": 80, "left": 180, "attrs": { "color": "blue", "label": "Zero" } },
+    { "type": "wokwi-pushbutton", "id": "btn_mode", "top": 140, "left": 180, "attrs": { "color": "yellow", "label": "Mode" } },
+    { "type": "wokwi-pushbutton", "id": "btn_attempt", "top": 200, "left": 180, "attrs": { "color": "green", "label": "Start/Stop" } }
+  ],
+  "connections": [
+    [ "esp:GND.1", "imu:GND", "black", [ "v0" ] ],
+    [ "esp:3V3", "imu:VCC", "red", [ "v0" ] ],
+    [ "esp:21", "imu:SDA", "green", [ "v0" ] ],
+    [ "esp:22", "imu:SCL", "blue", [ "v0" ] ],
+
+    [ "esp:34", "tip_fsr:SIG", "orange", [ "v0" ] ],
+    [ "esp:3V3", "tip_fsr:VCC", "red", [ "v0" ] ],
+    [ "esp:GND.1", "tip_fsr:GND", "black", [ "v0" ] ],
+
+    [ "esp:35", "gum_fsr:SIG", "purple", [ "v0" ] ],
+    [ "esp:3V3", "gum_fsr:VCC", "red", [ "v0" ] ],
+    [ "esp:GND.1", "gum_fsr:GND", "black", [ "v0" ] ],
+
+    [ "esp:23", "led_green:A", "green", [ "v0" ] ],
+    [ "esp:GND.1", "led_green:C", "black", [ "v0" ] ],
+
+    [ "esp:19", "led_amber:A", "orange", [ "v0" ] ],
+    [ "esp:GND.1", "led_amber:C", "black", [ "v0" ] ],
+
+    [ "esp:18", "led_red:A", "red", [ "v0" ] ],
+    [ "esp:GND.1", "led_red:C", "black", [ "v0" ] ],
+
+    [ "esp:4", "buzzer:2", "yellow", [ "v0" ] ],
+    [ "esp:GND.1", "buzzer:1", "black", [ "v0" ] ],
+
+    [ "esp:25", "btn_zero:1.l", "blue", [ "v0" ] ],
+    [ "esp:GND.2", "btn_zero:2.l", "black", [ "v0" ] ],
+
+    [ "esp:26", "btn_mode:1.l", "yellow", [ "v0" ] ],
+    [ "esp:GND.2", "btn_mode:2.l", "black", [ "v0" ] ],
+
+    [ "esp:27", "btn_attempt:1.l", "green", [ "v0" ] ],
+    [ "esp:GND.2", "btn_attempt:2.l", "black", [ "v0" ] ]
+  ],
+  "dependencies": {}
+}

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trainee History — Smart Blade Sleeve</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<main class="sb-main">
+
+  <!-- Breadcrumb -->
+  <div class="sb-breadcrumb">
+    <a href="/">Dashboard</a>
+    <span class="sep">/</span>
+    <span id="breadcrumb-label">Trainee</span>
+  </div>
+
+  <!-- Trainee header -->
+  <div class="sb-card mb-3" id="learner-header" style="display:none">
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+      <div class="learner-avatar" id="avatar">?</div>
+      <div>
+        <h2 id="h" class="mb-1" style="font-size:1.4rem">Trainee</h2>
+        <p id="attempt-count" class="muted mb-0" style="font-size:.85rem"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading / error -->
+  <p id="load-err" class="err" style="display:none"></p>
+
+  <!-- Mode summary cards -->
+  <div class="row g-3 mb-3" id="mode-cards" style="display:none">
+
+    <!-- Feedback summary -->
+    <div class="col-12 col-sm-6 col-lg-4">
+      <div class="stat-card h-100">
+        <div class="sb-card-title d-flex align-items-center gap-2">
+          <span class="sb-badge badge-mode-feedback">Feedback</span>
+        </div>
+        <div class="stat-value score-excellent" id="avg-feedback">—</div>
+        <div class="stat-label">Average score</div>
+        <div class="stat-bar mt-2">
+          <div class="stat-bar-fill fill-excellent" id="bar-feedback" style="width:0%"></div>
+        </div>
+        <div class="mt-2" style="font-size:.82rem;color:var(--sb-muted)" id="cnt-feedback"></div>
+      </div>
+    </div>
+
+    <!-- Assessment summary -->
+    <div class="col-12 col-sm-6 col-lg-4">
+      <div class="stat-card h-100">
+        <div class="sb-card-title d-flex align-items-center gap-2">
+          <span class="sb-badge badge-mode-assessment">Assessment</span>
+        </div>
+        <div class="stat-value score-excellent" id="avg-assessment">—</div>
+        <div class="stat-label">Average score</div>
+        <div class="stat-bar mt-2">
+          <div class="stat-bar-fill fill-excellent" id="bar-assessment" style="width:0%"></div>
+        </div>
+        <div class="mt-2" style="font-size:.82rem;color:var(--sb-muted)" id="cnt-assessment"></div>
+      </div>
+    </div>
+
+    <!-- Gap analysis -->
+    <div class="col-12 col-lg-4">
+      <div class="stat-card h-100 gap-card">
+        <div class="sb-card-title">Feedback vs Assessment Gap</div>
+        <div class="stat-value" id="gap-value" style="color:var(--sb-dark)">—</div>
+        <div class="stat-label">points difference</div>
+        <p class="muted mt-2 mb-0" id="gap-hint" style="font-size:.8rem;line-height:1.4"></p>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Trend chart -->
+  <div class="sb-card mb-3" id="chart-card" style="display:none">
+    <div class="sb-card-title">Total score trend (oldest → newest)</div>
+    <div class="chart-wrapper">
+      <canvas id="c" class="sb-chart" width="900" height="260"></canvas>
+    </div>
+  </div>
+
+  <!-- Attempts history table -->
+  <div class="sb-card p-0" id="table-card" style="display:none">
+    <div class="d-flex align-items-center justify-content-between px-4 py-3"
+         style="border-bottom:1px solid var(--sb-border)">
+      <span class="sb-card-title mb-0">Attempt History</span>
+    </div>
+    <div class="table-responsive">
+      <table class="sb-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Mode</th>
+            <th>Duration (s)</th>
+            <th>Outcome</th>
+            <th>Total %</th>
+          </tr>
+        </thead>
+        <tbody id="tb"></tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-YvpcrYf0tY3lHB60NNkmXc4s9bIOgUxi8T/jzmMu6R6+EQCF9+Hzex7EHlMsF8P" crossorigin="anonymous"></script>
+<script src="/static/app.js"></script>
+<script>
+  nav();
+  const code = new URLSearchParams(location.search).get('code');
+
+  function setModeCard(mode, avg, count) {
+    const cls = scoreClass(avg);
+    el(`avg-${mode}`).textContent = avg + '%';
+    el(`avg-${mode}`).className   = `stat-value score-${cls}`;
+    el(`bar-${mode}`).style.width = avg + '%';
+    el(`bar-${mode}`).className   = `stat-bar-fill fill-${cls}`;
+    el(`cnt-${mode}`).textContent = count + ' attempt' + (count !== 1 ? 's' : '');
+  }
+
+  (async () => {
+    try {
+      const [s, rows] = await Promise.all([
+        api(`/api/learners/${encodeURIComponent(code)}/summary`),
+        api('/api/attempts?limit=1000&learner=' + encodeURIComponent(code))
+      ]);
+      rows.reverse(); /* oldest first for chart */
+
+      /* Resolve Trainee Full Name + Reg Number */
+      const savedReg = localStorage.getItem('smartblade_trainee_reg') || '';
+      const savedName = localStorage.getItem('smartblade_trainee_name') || '';
+      const fullName = (rows[0] && rows[0].full_name) || (savedReg === code ? savedName : '');
+
+      const initials = fullName
+        ? fullName.trim().split(/\s+/).map(p => p[0]).slice(0, 2).join('').toUpperCase()
+        : (code ? code.substring(0, 2).toUpperCase() : '?');
+
+      el('avatar').textContent = initials;
+      el('h').textContent = fullName
+        ? `${fullName} — Reg No: ${code}`
+        : `Trainee Reg No: ${code}`;
+      el('breadcrumb-label').textContent = code;
+      el('attempt-count').textContent = rows.length + ' total attempt' + (rows.length !== 1 ? 's' : '');
+
+      /* Mode summary cards */
+      if (s.modes.feedback) {
+        setModeCard('feedback', s.modes.feedback.avg_total, s.modes.feedback.attempts);
+      } else {
+        el('avg-feedback').textContent = 'No data';
+      }
+      if (s.modes.assessment) {
+        setModeCard('assessment', s.modes.assessment.avg_total, s.modes.assessment.attempts);
+      } else {
+        el('avg-assessment').textContent = 'No data';
+      }
+
+      /* Gap card */
+      if (s.feedback_minus_assessment !== null) {
+        const gap = s.feedback_minus_assessment;
+        el('gap-value').textContent = (gap > 0 ? '+' : '') + gap + ' pts';
+        el('gap-value').style.color = gap > 15 ? 'var(--sb-red)' : gap > 5 ? 'var(--sb-amber)' : 'var(--sb-success)';
+        el('gap-hint').textContent = gap > 10
+          ? 'Large gap — trainee may rely on real-time feedback signals.'
+          : gap < 0
+          ? 'Assessment outperforms feedback — excellent independent skill.'
+          : 'Gap within normal range.';
+      } else {
+        el('gap-value').textContent = '—';
+        el('gap-hint').textContent  = 'Need attempts in both modes to calculate gap.';
+      }
+
+      /* Trend chart */
+      if (rows.length > 0) {
+        chart(el('c'), rows.map((_, i) => i + 1),
+          [{ label: 'total %', color: '#1f6fd1', data: rows.map(r => r.total_score) }]);
+        el('chart-card').style.display = '';
+      }
+
+      /* History table */
+      el('tb').innerHTML = rows.map(a => `
+        <tr>
+          <td><a href="/static/attempt.html?id=${a.id}">#${a.id}</a></td>
+          <td>${modeBadge(a.mode)}</td>
+          <td>${(a.duration_ms / 1000).toFixed(1)}</td>
+          <td>${outcomeBadge(a.outcome)}</td>
+          <td>${scorePill(a.total_score)}</td>
+        </tr>
+      `).join('');
+
+      /* Reveal */
+      el('learner-header').style.display = '';
+      el('mode-cards').style.display     = '';
+      el('table-card').style.display     = '';
+
+    } catch (e) {
+      el('load-err').textContent = e.message;
+      el('load-err').style.display = '';
+    }
+  })();
+</script>
+</body>
+</html>
